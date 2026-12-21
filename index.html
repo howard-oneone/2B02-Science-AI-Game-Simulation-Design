@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unit 11: Force and Motion - Interactive Lab</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9; /* Slate 100 */
+            color: #0f172a; /* Slate 900 for high contrast */
+            touch-action: manipulation;
+        }
+        
+        #gameCanvas {
+            width: 100%;
+            height: auto;
+            aspect-ratio: 16 / 9;
+            background-color: #ffffff;
+            border: 2px solid #cbd5e1;
+            border-radius: 0.75rem;
+            box-shadow: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
+            image-rendering: optimizeQuality;
+        }
+
+        /* Custom Range Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        input[type=range]:focus {
+            outline: none;
+        }
+        
+        .btn-primary {
+            background-color: #2563eb;
+            color: white;
+            transition: all 0.2s ease;
+        }
+        .btn-primary:hover { background-color: #1d4ed8; transform: translateY(-1px); box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .btn-primary:active { transform: translateY(1px); }
+
+        .btn-secondary {
+            background-color: #e2e8f0;
+            color: #1e293b;
+            transition: all 0.2s ease;
+            border: 2px solid #cbd5e1;
+        }
+        .btn-secondary:hover { background-color: #cbd5e1; }
+
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+
+    <!-- Main Game Container -->
+    <div class="w-full max-w-5xl bg-white shadow-2xl rounded-2xl overflow-hidden flex flex-col border border-slate-200">
+        
+        <!-- Header / HUD -->
+        <header class="bg-slate-800 text-white p-4 flex justify-between items-center shadow-md z-10">
+            <div>
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-blue-300">Force & Motion<span class="text-white font-normal"> Lab</span></h1>
+                <p class="text-xs sm:text-sm text-slate-300">Secondary 2 Science • Unit 11</p>
+            </div>
+            <div class="flex items-center gap-4 sm:gap-6">
+                <div class="text-center">
+                    <p class="text-xs text-slate-400 uppercase tracking-wider font-bold">Score</p>
+                    <p id="scoreDisplay" class="text-xl font-mono font-bold text-amber-400">0</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xs text-slate-400 uppercase tracking-wider font-bold">Integrity</p>
+                    <p id="healthDisplay" class="text-xl tracking-widest">❤️❤️❤️</p>
+                </div>
+                <button id="soundToggle" class="p-2 bg-slate-700 hover:bg-slate-600 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400">
+                    🔊
+                </button>
+            </div>
+        </header>
+
+        <!-- Question / Instruction HUD -->
+        <div class="bg-blue-50 border-b border-blue-100 p-4 min-h-[5rem] flex items-center justify-center text-center">
+            <h2 id="instructionText" class="text-lg sm:text-xl font-semibold text-blue-900">
+                Welcome to the lab! Press Start to begin your first module.
+            </h2>
+        </div>
+
+        <!-- Simulation Area -->
+        <div class="p-4 bg-slate-50 relative flex-grow flex flex-col items-center justify-center">
+            <canvas id="gameCanvas" width="800" height="450" class="block w-full max-w-4xl"></canvas>
+            
+            <!-- Dynamic Controls Overlay (HTML based for accessibility and ease of styling) -->
+            <div id="controlsArea" class="mt-4 p-4 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-wrap justify-center gap-4 min-h-[5rem] w-full max-w-4xl">
+                <!-- Start Button (Default) -->
+                <button id="btnStart" class="btn-primary px-8 py-3 rounded-lg font-bold text-lg w-full sm:w-auto">Start Simulation</button>
+                
+                <!-- Level 1 Controls (Types of Forces) -->
+                <div id="lvl1Controls" class="hidden w-full flex flex-wrap justify-center gap-3">
+                    <button class="btn-secondary px-6 py-2 rounded-lg font-semibold flex-1 sm:flex-none" onclick="app.checkLvl1('gravitational')">Gravity</button>
+                    <button class="btn-secondary px-6 py-2 rounded-lg font-semibold flex-1 sm:flex-none" onclick="app.checkLvl1('frictional')">Friction</button>
+                    <button class="btn-secondary px-6 py-2 rounded-lg font-semibold flex-1 sm:flex-none" onclick="app.checkLvl1('magnetic')">Magnetic</button>
+                </div>
+
+                <!-- Level 2 Controls (Balanced Forces Sliders) -->
+                <div id="lvl2Controls" class="hidden w-full flex-col sm:flex-row items-center justify-between gap-6">
+                    <div class="flex-1 w-full">
+                        <label class="block text-sm font-bold text-slate-700 mb-2">Left Thruster Force: <span id="valLeft" class="text-blue-600">0 N</span></label>
+                        <input type="range" id="sliderLeft" min="0" max="50" value="0" step="10">
+                    </div>
+                    <button id="btnTestLvl2" class="btn-primary px-8 py-3 rounded-lg font-bold shadow-md whitespace-nowrap">Apply & Test!</button>
+                    <div class="flex-1 w-full text-right">
+                        <label class="block text-sm font-bold text-slate-700 mb-2">Right Thruster Force: <span id="valRight" class="text-red-600">0 N</span></label>
+                        <input type="range" id="sliderRight" min="0" max="50" value="0" step="10" dir="rtl">
+                    </div>
+                </div>
+
+                <!-- Level 3 Controls (Action Reaction) -->
+                <div id="lvl3Controls" class="hidden w-full flex flex-col items-center gap-2">
+                    <p class="text-sm text-slate-600 font-semibold mb-2">Select where the REACTION force should be applied:</p>
+                    <div class="flex gap-4">
+                        <button class="btn-secondary px-6 py-3 rounded-lg font-bold border-red-300 hover:bg-red-50 text-red-700" onclick="app.checkLvl3('wall')">Apply to the Wall</button>
+                        <button class="btn-secondary px-6 py-3 rounded-lg font-bold border-green-300 hover:bg-green-50 text-green-700" onclick="app.checkLvl3('skater')">Apply to the Skater</button>
+                    </div>
+                </div>
+
+                <!-- Level 4 Controls (Graphing) -->
+                <div id="lvl4Controls" class="hidden w-full flex flex-col items-center gap-2">
+                    <p class="text-sm font-bold text-slate-700">Use <kbd class="bg-slate-200 px-2 py-1 rounded">Right Arrow</kbd> key or press the button to drive.</p>
+                    <button id="btnDrive" class="btn-primary px-12 py-4 rounded-xl font-bold text-xl active:bg-blue-800 touch-manipulation select-none"
+                        onmousedown="app.setDriving(true)" onmouseup="app.setDriving(false)" onmouseleave="app.setDriving(false)"
+                        ontouchstart="app.setDriving(true); event.preventDefault();" ontouchend="app.setDriving(false); event.preventDefault();">
+                        Drive Cart Forward ➔
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals (Feedback, Game Over, Victory) -->
+    <div id="modalOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center z-50 p-4 fade-in">
+        <div id="modalContent" class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-8 border-t-8 transform transition-transform scale-100 text-center">
+            <h3 id="modalTitle" class="text-2xl font-extrabold mb-4"></h3>
+            <p id="modalBody" class="text-slate-600 mb-8 text-lg leading-relaxed"></p>
+            <button id="modalBtn" class="btn-primary px-8 py-3 rounded-lg font-bold text-lg w-full">Continue</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Physics and Motion Lab Application
+         * Architecture: State Machine + Game Loop + Web Audio API
+         */
+        const app = {
+            // DOM Elements
+            canvas: document.getElementById('gameCanvas'),
+            ctx: null,
+            ui: {
+                score: document.getElementById('scoreDisplay'),
+                health: document.getElementById('healthDisplay'),
+                instruction: document.getElementById('instructionText'),
+                btnStart: document.getElementById('btnStart'),
+                controls: {
+                    l1: document.getElementById('lvl1Controls'),
+                    l2: document.getElementById('lvl2Controls'),
+                    l3: document.getElementById('lvl3Controls'),
+                    l4: document.getElementById('lvl4Controls')
+                },
+                sliderLeft: document.getElementById('sliderLeft'),
+                sliderRight: document.getElementById('sliderRight'),
+                valLeft: document.getElementById('valLeft'),
+                valRight: document.getElementById('valRight'),
+                btnTestLvl2: document.getElementById('btnTestLvl2'),
+                modal: document.getElementById('modalOverlay'),
+                modalContent: document.getElementById('modalContent'),
+                modalTitle: document.getElementById('modalTitle'),
+                modalBody: document.getElementById('modalBody'),
+                modalBtn: document.getElementById('modalBtn'),
+                soundToggle: document.getElementById('soundToggle')
+            },
+
+            // State
+            state: 'MENU', // MENU, PLAYING, PAUSED, GAMEOVER, VICTORY
+            level: 0,
+            score: 0,
+            health: 3,
+            soundEnabled: true,
+            audioCtx: null,
+            lastTime: 0,
+            animationFrameId: null,
+
+            // Input
+            keys: { ArrowRight: false },
+            isDriving: false, // For mouse/touch drive button
+
+            // Level Specific Data
+            lvl1: { phase: 0, objects: [], timer: 0 },
+            lvl2: { cartX: 100, vel: 150, targetVel: 150, testing: false, testTimer: 0, forceL: 0, forceR: 0, mass: 1 },
+            lvl3: { phase: 'select' },
+            lvl4: { time: 0, distance: 0, history: [], failed: false },
+
+            init() {
+                this.ctx = this.canvas.getContext('2d');
+                this.bindEvents();
+                this.resetGame();
+                this.loop = this.loop.bind(this);
+                requestAnimationFrame(this.loop);
+            },
+
+            bindEvents() {
+                this.ui.btnStart.addEventListener('click', () => {
+                    if (this.state === 'VICTORY' || this.state === 'GAMEOVER') {
+                        this.resetGame();
+                    }
+                    this.startLevel(1);
+                });
+                
+                // Sliders
+                this.ui.sliderLeft.addEventListener('input', (e) => { 
+                    this.ui.valLeft.innerText = e.target.value + ' N'; 
+                    if (this.level === 2) this.lvl2.forceL = parseInt(e.target.value);
+                });
+                this.ui.sliderRight.addEventListener('input', (e) => { 
+                    this.ui.valRight.innerText = e.target.value + ' N'; 
+                    if (this.level === 2) this.lvl2.forceR = parseInt(e.target.value);
+                });
+                this.ui.btnTestLvl2.addEventListener('click', () => this.startLvl2Test());
+
+                // Keyboard
+                window.addEventListener('keydown', (e) => { if(e.code === 'ArrowRight' || e.code === 'Space') { this.keys.ArrowRight = true; if(this.level===4) e.preventDefault(); }});
+                window.addEventListener('keyup', (e) => { if(e.code === 'ArrowRight' || e.code === 'Space') this.keys.ArrowRight = false; });
+
+                // Audio toggle
+                this.ui.soundToggle.addEventListener('click', () => {
+                    this.soundEnabled = !this.soundEnabled;
+                    this.ui.soundToggle.innerText = this.soundEnabled ? '🔊' : '🔇';
+                    if(this.soundEnabled) this.initAudio();
+                });
+
+                // Modal
+                this.ui.modalBtn.addEventListener('click', () => this.closeModal());
+            },
+
+            initAudio() {
+                if (!this.audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.audioCtx = new AudioContext();
+                }
+                if (this.audioCtx.state === 'suspended') {
+                    this.audioCtx.resume();
+                }
+            },
+
+            playSound(type) {
+                if (!this.soundEnabled) return;
+                this.initAudio();
+                const osc = this.audioCtx.createOscillator();
+                const gain = this.audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(this.audioCtx.destination);
+
+                const now = this.audioCtx.currentTime;
+                if (type === 'correct') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } else if (type === 'wrong') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(110, now + 0.25);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } else if (type === 'engine') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(95, now);
+                    osc.frequency.linearRampToValueAtTime(110, now + 0.08);
+                    gain.gain.setValueAtTime(0.05, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                    osc.start(now);
+                    osc.stop(now + 0.08);
+                }
+            },
+
+            showModal(title, body, type, callback = null, btnText = 'Continue') {
+                if (this.state !== 'VICTORY' && this.state !== 'GAMEOVER') {
+                    this.state = 'PAUSED';
+                }
+                this.ui.modalTitle.innerText = title;
+                this.ui.modalTitle.className = `text-2xl font-extrabold mb-4 ${type === 'error' ? 'text-red-600' : 'text-blue-600'}`;
+                this.ui.modalContent.className = `bg-white rounded-2xl shadow-2xl max-w-lg w-full p-8 border-t-8 transform transition-transform scale-100 text-center ${type === 'error' ? 'border-red-500' : 'border-blue-500'}`;
+                this.ui.modalBody.innerHTML = body;
+                this.ui.modalBtn.innerText = btnText;
+                this.ui.modal.classList.remove('hidden');
+                
+                if (type === 'error') this.playSound('wrong');
+                else if (type === 'success' || type === 'info') this.playSound('correct');
+
+                this.modalCallback = callback;
+            },
+
+            closeModal() {
+                this.ui.modal.classList.add('hidden');
+                if (this.modalCallback) {
+                    const cb = this.modalCallback;
+                    this.modalCallback = null;
+                    cb();
+                } else if (this.health <= 0) {
+                    this.resetGame();
+                } else if (this.state !== 'VICTORY' && this.state !== 'GAMEOVER') {
+                    this.state = 'PLAYING';
+                    this.lastTime = performance.now(); // reset delta time to avoid jumping
+                }
+            },
+
+            looseHealth() {
+                this.health--;
+                let hStr = '';
+                for(let i=0; i<3; i++) hStr += (i < this.health) ? '❤️' : '🖤';
+                this.ui.health.innerText = hStr;
+                if (this.health <= 0) {
+                    setTimeout(() => {
+                        this.state = 'GAMEOVER';
+                        this.ui.instruction.innerText = `The End — Total Score: ${this.score}`;
+                        this.hideAllControls();
+                        this.ui.btnStart.innerText = "Restart Simulation";
+                        this.ui.btnStart.classList.remove('hidden');
+                        this.showModal(
+                            "The End",
+                            `<div class="text-3xl font-extrabold text-amber-600 bg-amber-50 border border-amber-200 rounded-xl py-3 px-4 mb-4">Total Score: ${this.score}</div>You have exhausted all attempts. Let's restart and try again, keeping the scientific principles in mind!`,
+                            "error",
+                            () => {},
+                            "View Final Screen"
+                        );
+                    }, 500);
+                }
+            },
+
+            addScore(pts) {
+                this.score += pts;
+                this.ui.score.innerText = this.score;
+            },
+
+            hideAllControls() {
+                this.ui.btnStart.classList.add('hidden');
+                Object.values(this.ui.controls).forEach(el => el.classList.add('hidden'));
+            },
+
+            resetGame() {
+                this.level = 0;
+                this.score = 0;
+                this.health = 3;
+                this.ui.score.innerText = '0';
+                this.ui.health.innerText = '❤️❤️❤️';
+                this.ui.instruction.innerText = "Welcome to the Force & Motion Lab! Press Start to begin.";
+                this.hideAllControls();
+                this.ui.btnStart.innerText = "Start Simulation";
+                this.ui.btnStart.classList.remove('hidden');
+                this.state = 'MENU';
+                this.drawMenu();
+            },
+
+            startLevel(lvl) {
+                this.level = lvl;
+                this.state = 'PLAYING';
+                this.hideAllControls();
+                this.lastTime = performance.now();
+
+                switch(lvl) {
+                    case 1:
+                        this.ui.instruction.innerText = "Level 1: Identify the forces! An apple is falling from a tree. What dominant force is acting on it?";
+                        this.ui.controls.l1.classList.remove('hidden');
+                        this.lvl1 = { phase: 1, y: 50 };
+                        break;
+                    case 2:
+                        this.ui.instruction.innerText = "Level 2: The cart is at rest. Apply forces to see how it affects the cart's motion. Your goal is to keep it at rest!";
+                        this.ui.controls.l2.classList.remove('hidden');
+                        this.ui.sliderLeft.disabled = false;
+                        this.ui.sliderRight.disabled = false;
+                        this.ui.btnTestLvl2.disabled = false;
+                        this.ui.btnTestLvl2.innerText = "Apply & Test!";
+                        this.ui.sliderLeft.value = 0;
+                        this.ui.sliderRight.value = 0;
+                        this.ui.valLeft.innerText = "0 N";
+                        this.ui.valRight.innerText = "0 N";
+                        this.lvl2 = { cartX: 100, vel: 0, targetVel: 0, testing: false, testTimer: 0, forceL: 0, forceR: 0, mass: 1 };
+                        break;
+                    case 3:
+                        this.ui.instruction.innerText = "Level 3: Action & Reaction. A skater pushes a heavy wall (Action). Where does the REACTION force apply?";
+                        this.ui.controls.l3.classList.remove('hidden');
+                        this.lvl3 = { phase: 'select' };
+                        break;
+                    case 4:
+                        this.ui.instruction.innerText = "Level 4: Graphing Motion. Wait for the countdown, then hold RIGHT ARROW (or Drive button) to move. Trace the green target graph perfectly!";
+                        this.ui.controls.l4.classList.remove('hidden');
+                        this.lvl4 = { time: 0, distance: 0, history: [], failed: false, countdown: 3, countingDown: true };
+                        break;
+                }
+            },
+
+            // LEVEL 1 LOGIC
+            checkLvl1(choice) {
+                if (this.state !== 'PLAYING') return;
+                let correct = false;
+                if (this.lvl1.phase === 1 && choice === 'gravitational') correct = true;
+                else if (this.lvl1.phase === 2 && choice === 'frictional') correct = true;
+                
+                if (correct) {
+                    this.playSound('correct');
+                    this.addScore(100);
+                    if (this.lvl1.phase === 1) {
+                        this.lvl1.phase = 2;
+                        this.lvl1.x = 800; // Sliding block setup
+                        this.ui.instruction.innerText = "Correct! Now: A block slides on the floor and is slowing down. What force is responsible?";
+                    } else {
+                        this.showModal("Level Complete!", "Great job identifying basic forces.", "success", () => this.startLevel(2));
+                    }
+                } else {
+                    this.looseHealth();
+                    this.showModal("Incorrect", "Think about what is causing the motion to change. Gravity pulls down, friction opposes sliding motion, magnets act on metals.", "error");
+                }
+            },
+
+            // LEVEL 2 LOGIC
+            startLvl2Test() {
+                if (this.lvl2.testing) return;
+                this.lvl2.testing = true;
+                this.ui.sliderLeft.disabled = true;
+                this.ui.sliderRight.disabled = true;
+                this.ui.btnTestLvl2.disabled = true;
+                this.ui.btnTestLvl2.innerText = "Testing...";
+                this.ui.instruction.innerText = "Observing motion...";
+            },
+
+            updateLvl2(dt) {
+                if(this.lvl2.testing) {
+                    this.lvl2.testTimer += dt;
+                    // Apply physics: F = ma -> a = F/m
+                    // Net force = Right Force (pulls right) - Left Force (pulls left)
+                    let netForce = this.lvl2.forceR - this.lvl2.forceL; 
+                    let acc = netForce / this.lvl2.mass;
+                    
+                    this.lvl2.vel += acc * dt * 5; // Scale up effect for visual
+                    this.lvl2.cartX += this.lvl2.vel * dt;
+
+                    if (this.lvl2.cartX > this.canvas.width) {
+                        this.lvl2.cartX = -50; // loop around
+                    } else if (this.lvl2.cartX < -80) {
+                        this.lvl2.cartX = this.canvas.width;
+                    }
+
+                    // Check for misconception after 3 seconds
+                    if (this.lvl2.testTimer > 3) {
+                        this.lvl2.testing = false;
+                        this.ui.sliderLeft.disabled = false;
+                        this.ui.sliderRight.disabled = false;
+                        this.ui.btnTestLvl2.disabled = false;
+                        this.ui.btnTestLvl2.innerText = "Apply & Test!";
+                        
+                        if (netForce !== 0) {
+                            // FAILED - Unbalanced
+                            this.looseHealth();
+                            this.showModal(
+                                "Unbalanced Forces", 
+                                "Because the forces on both sides are not equal, the car moves at its correct correspondent speed!<br><br>Remember: To keep an object at rest, the net force must be exactly zero.", 
+                                "error",
+                                () => {
+                                    this.ui.sliderLeft.value = 0;
+                                    this.ui.sliderRight.value = 0;
+                                    this.ui.valLeft.innerText = "0 N";
+                                    this.ui.valRight.innerText = "0 N";
+                                    this.lvl2 = { cartX: 100, vel: 0, targetVel: 0, testing: false, testTimer: 0, forceL: 0, forceR: 0, mass: 1 };
+                                    this.ui.instruction.innerText = "Try again. Balance the forces so the car remains at rest.";
+                                }
+                            );
+                        } else {
+                            // SUCCESS - Balanced
+                            this.addScore(200);
+                            if (this.lvl2.forceL === 0 && this.lvl2.forceR === 0) {
+                                this.showModal("Balanced Forces", "Correct! With 0 N on both sides, the net force is zero, so the car remains at rest. (Applying equal opposing non-zero forces would also keep it at rest!)", "success", () => this.startLevel(3));
+                            } else {
+                                this.showModal("Balanced Forces", "Correct! Because the forces on both sides are equal, the net force is zero and the car remains at rest.", "success", () => this.startLevel(3));
+                            }
+                        }
+                    }
+                } else {
+                    // Just cruise at current vel
+                    this.lvl2.cartX += this.lvl2.vel * dt;
+                    if (this.lvl2.cartX > this.canvas.width) this.lvl2.cartX = -50;
+                    else if (this.lvl2.cartX < -80) this.lvl2.cartX = this.canvas.width;
+                }
+            },
+
+            // LEVEL 3 LOGIC
+            checkLvl3(target) {
+                if (target === 'wall') {
+                    // MISCONCEPTION 2
+                    this.looseHealth();
+                    this.showModal(
+                        "Misconception Alert!",
+                        "<b>Action and Reaction forces DO NOT act on the same object!</b><br><br>If they did, they would cancel out and nothing would ever move! Newton's Third Law states that if the skater pushes the wall (Action), the wall pushes back on the <b>skater</b> (Reaction). They act on DIFFERENT objects.",
+                        "error"
+                    );
+                } else {
+                    this.addScore(200);
+                    this.showModal("Perfect!", "Correct. The reaction force acts on the skater, which is why the skater will move backward away from the wall.", "success", () => this.startLevel(4));
+                }
+            },
+
+            // LEVEL 4 LOGIC
+            setDriving(isD) {
+                this.isDriving = isD;
+            },
+
+            updateLvl4(dt) {
+                if (this.lvl4.failed) return;
+
+                if (this.lvl4.countingDown) {
+                    this.lvl4.countdown -= dt;
+                    if (this.lvl4.countdown <= 0) {
+                        this.lvl4.countingDown = false;
+                        this.playSound('correct'); // Optional signal to start
+                    }
+                    return; // Wait for countdown to finish
+                }
+
+                const maxTime = 10; // 10 seconds simulation
+                const speed = 25; // units per second
+
+                this.lvl4.time += dt;
+                
+                let isMoving = this.keys.ArrowRight || this.isDriving;
+                if (isMoving) {
+                    this.lvl4.distance += speed * dt;
+                    if(this.lvl4.time % 0.2 < 0.1) this.playSound('engine');
+                }
+
+                // Record history for graphing
+                this.lvl4.history.push({t: this.lvl4.time, d: this.lvl4.distance});
+
+                // Target Graph logic:
+                // 0-3s: moving (slope) up to d=75
+                // 3-6s: stationary (flat line) at d=75
+                // 6-10s: moving (slope) up to d=175
+                
+                // Misconception check: if moving during the flat section
+                if (this.lvl4.time > 3.2 && this.lvl4.time < 5.8) {
+                    if (isMoving) {
+                        this.lvl4.failed = true;
+                        this.looseHealth();
+                        this.showModal(
+                            "Misconception Alert!",
+                            "<b>You kept moving during a flat line!</b><br><br>Many students think a flat, horizontal line on a distance-time graph means 'moving at a constant steady speed'. This is wrong! Look at the y-axis (Distance). If the line is flat, distance is NOT changing. The object is <b>STATIONARY</b>.",
+                            "error",
+                            () => { this.startLevel(4); } // restart level
+                        );
+                        return;
+                    }
+                }
+
+                if (this.lvl4.time >= maxTime) {
+                    this.addScore(300);
+                    this.state = 'VICTORY';
+                    this.ui.instruction.innerText = `The End — Simulation Complete! Total Score: ${this.score}`;
+                    this.hideAllControls();
+                    this.ui.btnStart.innerText = "Play Again";
+                    this.ui.btnStart.classList.remove('hidden');
+                    this.showModal(
+                        "The End",
+                        `<div class="text-3xl font-extrabold text-amber-600 bg-amber-50 border border-amber-200 rounded-xl py-3 px-4 mb-4">Total Score: ${this.score}</div>Outstanding work! You successfully navigated common physics misconceptions. You are a Master Scientist!`,
+                        "success",
+                        () => {},
+                        "View Final Screen"
+                    );
+                }
+            },
+
+            // DRAWING ROUTINES
+            drawMenu() {
+                const ctx = this.ctx;
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // Draw some decorative physics elements
+                ctx.fillStyle = '#cbd5e1';
+                for(let i=0; i<10; i++) {
+                    ctx.beginPath();
+                    ctx.arc(Math.random()*this.canvas.width, Math.random()*this.canvas.height, Math.random()*20+10, 0, Math.PI*2);
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 36px Inter';
+                ctx.textAlign = 'center';
+                ctx.fillText("Force and Motion Laboratory", this.canvas.width/2, this.canvas.height/2 - 20);
+                
+                ctx.fillStyle = '#475569';
+                ctx.font = '20px Inter';
+                ctx.fillText("Click 'Start Simulation' below to begin.", this.canvas.width/2, this.canvas.height/2 + 20);
+            },
+
+            drawEndScreen() {
+                const ctx = this.ctx;
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // Fixed decorative circles to avoid flicker in the animation loop
+                ctx.fillStyle = this.state === 'VICTORY' ? '#dbeafe' : '#fee2e2';
+                const spots = [
+                    [110, 90, 35], [690, 100, 42], [140, 360, 28],
+                    [660, 340, 38], [260, 60, 18], [550, 390, 22]
+                ];
+                for (const [x, y, r] of spots) {
+                    ctx.beginPath();
+                    ctx.arc(x, y, r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Main Heading
+                ctx.textAlign = 'center';
+                ctx.fillStyle = this.state === 'VICTORY' ? '#1e3a8a' : '#991b1b';
+                ctx.font = 'bold 56px Inter';
+                ctx.fillText("The End", this.canvas.width / 2, this.canvas.height / 2 - 55);
+
+                // Subtitle
+                ctx.fillStyle = '#475569';
+                ctx.font = '600 22px Inter';
+                ctx.fillText(
+                    this.state === 'VICTORY' ? "Simulation Complete!" : "Simulation Failed",
+                    this.canvas.width / 2,
+                    this.canvas.height / 2 - 10
+                );
+
+                // Total Score Card
+                const cardW = 320;
+                const cardH = 84;
+                const cardX = (this.canvas.width - cardW) / 2;
+                const cardY = this.canvas.height / 2 + 20;
+
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                if (ctx.roundRect) {
+                    ctx.roundRect(cardX, cardY, cardW, cardH, 16);
+                } else {
+                    ctx.rect(cardX, cardY, cardW, cardH);
+                }
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#64748b';
+                ctx.font = 'bold 16px Inter';
+                ctx.fillText("TOTAL SCORE", this.canvas.width / 2, cardY + 28);
+
+                ctx.fillStyle = '#d97706';
+                ctx.font = 'bold 34px Inter';
+                ctx.fillText(`${this.score} pts`, this.canvas.width / 2, cardY + 66);
+            },
+
+            drawLvl1() {
+                const ctx = this.ctx;
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                if (this.lvl1.phase === 1) {
+                    // Draw tree and falling apple
+                    ctx.fillStyle = '#8b4513';
+                    ctx.fillRect(this.canvas.width/2 - 20, 100, 40, 350);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.beginPath(); ctx.arc(this.canvas.width/2, 100, 100, 0, Math.PI*2); ctx.fill();
+                    
+                    // Apple
+                    this.lvl1.y += 2; // fall
+                    if (this.lvl1.y > 400) this.lvl1.y = 50;
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath(); ctx.arc(this.canvas.width/2, this.lvl1.y, 15, 0, Math.PI*2); ctx.fill();
+                    
+                    // Force vector
+                    this.drawArrow(ctx, this.canvas.width/2, this.lvl1.y, this.canvas.width/2, this.lvl1.y + 50, '#3b82f6');
+                } else if (this.lvl1.phase === 2) {
+                    // Draw sliding block
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.fillRect(0, 300, this.canvas.width, 150); // floor
+                    
+                    this.lvl1.x -= 3;
+                    if(this.lvl1.x < 100) this.lvl1.x = 800;
+                    
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.fillRect(this.lvl1.x, 250, 50, 50);
+
+                    // Friction vector
+                    if (this.lvl1.x < 700) {
+                        this.drawArrow(ctx, this.lvl1.x, 275, this.lvl1.x + 60, 275, '#ef4444');
+                        ctx.fillStyle = '#ef4444';
+                        ctx.font = '16px Inter';
+                        ctx.fillText("?", this.lvl1.x + 70, 270);
+                    }
+                }
+            },
+
+            drawLvl2() {
+                const ctx = this.ctx;
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // Grid background
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 1;
+                for(let i=0; i<this.canvas.width; i+=50) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, this.canvas.height); ctx.stroke(); }
+                
+                // Track
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillRect(0, 300, this.canvas.width, 20);
+                
+                // Cart
+                const cx = this.lvl2.cartX;
+                const cy = 260;
+                ctx.fillStyle = '#3b82f6';
+                ctx.fillRect(cx, cy, 80, 40);
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath(); ctx.arc(cx + 20, cy + 40, 10, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(cx + 60, cy + 40, 10, 0, Math.PI*2); ctx.fill();
+                
+                // Velocity indicator
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 16px Inter';
+                ctx.textAlign = 'center';
+                ctx.fillText(`v = ${Math.round(this.lvl2.vel/10)} m/s`, cx + 40, cy - 10);
+                
+                // Draw applied force arrows immediately based on current slider values
+                if (this.lvl2.forceL > 0) {
+                    // Left arrow pointing outwards (left)
+                    this.drawArrow(ctx, cx, cy + 20, cx - 60, cy + 20, '#2563eb', 10);
+                    ctx.fillStyle = '#2563eb';
+                    ctx.fillText(`${this.lvl2.forceL} N`, cx - 30, cy + 10);
+                }
+                if (this.lvl2.forceR > 0) {
+                    // Right arrow pointing outwards (right)
+                    this.drawArrow(ctx, cx + 80, cy + 20, cx + 140, cy + 20, '#dc2626', 10);
+                    ctx.fillStyle = '#dc2626';
+                    ctx.fillText(`${this.lvl2.forceR} N`, cx + 110, cy + 10);
+                }
+            },
+
+            drawLvl3() {
+                const ctx = this.ctx;
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // Floor
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillRect(0, 350, this.canvas.width, 100);
+
+                // Wall
+                ctx.fillStyle = '#475569';
+                ctx.fillRect(500, 150, 100, 200);
+
+                // Skater (Simplified)
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(350, 250, 40, 100); // Body
+                ctx.beginPath(); ctx.arc(370, 230, 20, 0, Math.PI*2); ctx.fill(); // Head
+                
+                // Arms pushing
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 8;
+                ctx.beginPath(); ctx.moveTo(390, 270); ctx.lineTo(500, 270); ctx.stroke();
+
+                // Skateboard
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(330, 340, 80, 10);
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath(); ctx.arc(340, 355, 8, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(400, 355, 8, 0, Math.PI*2); ctx.fill();
+
+                // Action Force Arrow
+                this.drawArrow(ctx, 420, 250, 520, 250, '#3b82f6', 15);
+                ctx.fillStyle = '#3b82f6';
+                ctx.font = 'bold 18px Inter';
+                ctx.fillText("Action: 50N", 470, 230);
+
+                // Helper UI
+                ctx.fillStyle = '#0f172a';
+                ctx.font = '16px Inter';
+                ctx.fillText("Wall", 550, 140);
+                ctx.fillText("Skater", 370, 190);
+            },
+
+            drawLvl4() {
+                const ctx = this.ctx;
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                const graphH = 300;
+                const margin = 50;
+                const maxT = 10;
+                const maxD = 175;
+
+                // Draw Graph Axes
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(margin, margin); ctx.lineTo(margin, graphH); // Y axis (Distance)
+                ctx.lineTo(this.canvas.width - margin, graphH); // X axis (Time)
+                ctx.stroke();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = '14px Inter';
+                ctx.fillText("Time (s)", this.canvas.width/2, graphH + 20);
+                ctx.save();
+                ctx.translate(20, graphH/2);
+                ctx.rotate(-Math.PI/2);
+                ctx.fillText("Distance (m)", 0, 0);
+                ctx.restore();
+
+                const scaleX = (this.canvas.width - 2*margin) / maxT;
+                const scaleY = (graphH - margin) / maxD;
+
+                // Draw Target Graph (Green)
+                ctx.strokeStyle = '#86efac'; // light green
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                // 0 to 3s: d goes to 75
+                ctx.moveTo(margin, graphH);
+                ctx.lineTo(margin + 3 * scaleX, graphH - 75 * scaleY);
+                // 3 to 6s: flat at 75
+                ctx.lineTo(margin + 6 * scaleX, graphH - 75 * scaleY);
+                // 6 to 10s: goes to 175
+                ctx.lineTo(margin + 10 * scaleX, graphH - 175 * scaleY);
+                ctx.stroke();
+
+                // Draw User Trace (Blue)
+                ctx.strokeStyle = '#2563eb';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(margin, graphH);
+                for(let pt of this.lvl4.history) {
+                    ctx.lineTo(margin + pt.t * scaleX, graphH - pt.d * scaleY);
+                }
+                ctx.stroke();
+
+                // Draw Progress line (Time)
+                const currentX = margin + this.lvl4.time * scaleX;
+                ctx.strokeStyle = '#ef4444'; // red line
+                ctx.lineWidth = 1;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(currentX, margin);
+                ctx.lineTo(currentX, graphH);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Draw Track below graph
+                const trackY = 400;
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(margin, trackY, this.canvas.width - 2*margin, 10);
+                
+                // Draw Car
+                const carX = margin + this.lvl4.distance * ( (this.canvas.width - 2*margin) / maxD );
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(carX - 15, trackY - 20, 30, 20);
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath(); ctx.arc(carX - 10, trackY, 5, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(carX + 10, trackY, 5, 0, Math.PI*2); ctx.fill();
+                
+                // Draw Countdown Overlay
+                if (this.lvl4.countingDown) {
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+                    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                    ctx.fillStyle = '#dc2626';
+                    ctx.font = 'bold 120px Inter';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(Math.ceil(this.lvl4.countdown), this.canvas.width/2, this.canvas.height/2);
+                    ctx.textBaseline = 'alphabetic'; // reset
+                }
+            },
+
+            // Utility: Draw an arrow
+            drawArrow(ctx, fromx, fromy, tox, toy, color, headlen = 10) {
+                const angle = Math.atan2(toy - fromy, tox - fromx);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(fromx, fromy);
+                ctx.lineTo(tox, toy);
+                ctx.lineTo(tox - headlen * Math.cos(angle - Math.PI / 6), toy - headlen * Math.sin(angle - Math.PI / 6));
+                ctx.moveTo(tox, toy);
+                ctx.lineTo(tox - headlen * Math.cos(angle + Math.PI / 6), toy - headlen * Math.sin(angle + Math.PI / 6));
+                ctx.stroke();
+            },
+
+            // MAIN GAME LOOP
+            loop(timestamp) {
+                let dt = (timestamp - this.lastTime) / 1000;
+                this.lastTime = timestamp;
+                
+                // Cap dt to prevent huge jumps if tab was inactive
+                if (dt > 0.1) dt = 0.1;
+
+                if (this.state === 'PLAYING') {
+                    if (this.level === 2) this.updateLvl2(dt);
+                    if (this.level === 4) this.updateLvl4(dt);
+                }
+
+                // Render based on state/level
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                if (this.state === 'MENU') {
+                    this.drawMenu();
+                } else if (this.state === 'VICTORY' || this.state === 'GAMEOVER') {
+                    this.drawEndScreen();
+                } else {
+                    if (this.level === 1) this.drawLvl1();
+                    if (this.level === 2) this.drawLvl2();
+                    if (this.level === 3) this.drawLvl3();
+                    if (this.level === 4) this.drawLvl4();
+                }
+
+                this.animationFrameId = requestAnimationFrame(this.loop);
+            }
+        };
+
+        // Initialize when window loads
+        window.onload = () => {
+            app.init();
+        };
+
+    </script>
+</body>
+</html>
